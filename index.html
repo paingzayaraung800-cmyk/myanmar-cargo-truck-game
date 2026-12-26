@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Myanmar Cargo Truck 3D</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #87CEEB; font-family: sans-serif; }
+    #ui { position: absolute; top: 15px; left: 15px; color: #fff; background: rgba(0,0,0,0.6); padding: 10px 15px; border-radius: 8px; font-size: 16px; }
+    .controls { position: absolute; bottom: 25px; width: 100%; display: flex; justify-content: space-between; padding: 0 20px; box-sizing: border-box; }
+    .btn-group { display: flex; gap: 15px; }
+    button { width: 65px; height: 65px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,0.5); color: #fff; font-size: 22px; font-weight: bold; touch-action: manipulation; }
+    button:active { background: #ff9800; }
+  </style>
+</head>
+<body>
+  <div id="ui">🚚 ကုန်တင်ကား မောင်းနှင်မှု | အမြန်နှုန်း: <span id="speed">0</span> km/h</div>
+  <div class="controls">
+    <div class="btn-group">
+      <button id="left">◀</button>
+      <button id="right">▶</button>
+    </div>
+    <div class="btn-group">
+      <button id="brake">▼</button>
+      <button id="gas">▲</button>
+    </div>
+  </div>
+
+  <script src="https://cloudflare.com"></script>
+  <script>
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87CEEB);
+    scene.fog = new THREE.Fog(0x87CEEB, 40, 180);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 300);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const light = new THREE.DirectionalLight(0xffffff, 1.2);
+    light.position.set(30, 50, 20);
+    scene.add(light);
+    scene.add(new THREE.AmbientLight(0x606060));
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 1000), new THREE.MeshLambertMaterial({ color: 0x3b7a57 }));
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(14, 1000), new THREE.MeshLambertMaterial({ color: 0x333333 }));
+    road.rotation.x = -Math.PI / 2;
+    road.position.y = 0.05;
+    scene.add(road);
+
+    for (let i = -400; i < 400; i += 25) {
+      [-10, 10].forEach(side => {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 3), new THREE.MeshLambertMaterial({ color: 0x5c4033 }));
+        trunk.position.set(side, 1.5, i);
+        const leaves = new THREE.Mesh(new THREE.ConeGeometry(2.2, 5, 8), new THREE.MeshLambertMaterial({ color: 0x228b22 }));
+        leaves.position.set(side, 4.5, i);
+        scene.add(trunk, leaves);
+      });
+    }
+
+    const truck = new THREE.Group();
+    const cargoBox = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.4, 5.2), new THREE.MeshLambertMaterial({ color: 0xd9534f }));
+    cargoBox.position.set(0, 1.9, 0.8);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.1, 2.0), new THREE.MeshLambertMaterial({ color: 0xf0ad4e }));
+    cabin.position.set(0, 1.75, -2.9);
+    truck.add(cargoBox, cabin);
+
+    const wheelGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.5, 16);
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+    [[-1.3, -2.8], [1.3, -2.8], [-1.3, 0.5], [1.3, 0.5], [-1.3, 2.2], [1.3, 2.2]].forEach(pos => {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(pos[0], 0.6, pos[1]);
+      truck.add(w);
+    });
+    scene.add(truck);
+
+    let speed = 0;
+    const keys = { gas: false, brake: false, left: false, right: false };
+    const bindBtn = (id, key) => {
+      const el = document.getElementById(id);
+      el.addEventListener('touchstart', e => { e.preventDefault(); keys[key] = true; });
+      el.addEventListener('touchend', e => { e.preventDefault(); keys[key] = false; });
+      el.addEventListener('mousedown', () => keys[key] = true);
+      el.addEventListener('mouseup', () => keys[key] = false);
+    };
+    bindBtn('gas', 'gas'); bindBtn('brake', 'brake'); bindBtn('left', 'left'); bindBtn('right', 'right');
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (keys.gas) speed = Math.min(speed + 0.015, 0.8);
+      else if (keys.brake) speed = Math.max(speed - 0.02, -0.3);
+      else speed *= 0.96;
+
+      if (Math.abs(speed) > 0.01) {
+        if (keys.left) truck.rotation.y += 0.03 * Math.sign(speed);
+        if (keys.right) truck.rotation.y -= 0.03 * Math.sign(speed);
+      }
+
+      truck.position.x -= Math.sin(truck.rotation.y) * speed;
+      truck.position.z -= Math.cos(truck.rotation.y) * speed;
+
+      camera.position.x = truck.position.x + Math.sin(truck.rotation.y) * 11;
+      camera.position.y = truck.position.y + 5.5;
+      camera.position.z = truck.position.z + Math.cos(truck.rotation.y) * 11;
+      camera.lookAt(truck.position.x, truck.position.y + 1.5, truck.position.z);
+
+      document.getElementById('speed').innerText = Math.round(Math.abs(speed) * 100);
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
